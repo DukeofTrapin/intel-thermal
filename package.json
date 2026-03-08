@@ -1,0 +1,8 @@
+{
+  "name": "intel-thermal",
+  "version": "1.0.0",
+  "description": "Real-time CPU temperature and fan monitoring for Intel Macs",
+  "author": "DukeofTrapin",
+  "license": "MIT",
+  "keywords": ["thermal", "temperature", "fan", "intel", "x86_64", "macos", "openclaw-skill"]
+}

@@ -1,0 +1,85 @@
+#!/bin/bash
+
+# Intel Mac Thermal Monitor
+# Usage: thermal [watch|status|alert]
+
+ACTION="${1:-status}"
+ALERT_TEMP="${2:-85}"
+
+get_thermals() {
+    sudo powermetrics --samplers smc -n 1 -i 500 2>/dev/null | grep -E "(CPU die temperature|Fan:|CPU Thermal level|GPU Thermal level)"
+}
+
+case "$ACTION" in
+    status)
+        echo "🌡️  Intel Mac Thermal Status"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        get_thermals | while read line; do
+            if [[ "$line" == *"CPU die temperature"* ]]; then
+                temp=$(echo "$line" | grep -oE '[0-9]+\.[0-9]+')
+                if (( $(echo "$temp > 80" | bc -l) )); then
+                    echo "🔴 $line"
+                elif (( $(echo "$temp > 65" | bc -l) )); then
+                    echo "🟡 $line"
+                else
+                    echo "🟢 $line"
+                fi
+            elif [[ "$line" == *"Fan:"* ]]; then
+                rpm=$(echo "$line" | grep -oE '[0-9]+\.[0-9]+')
+                echo "💨 $line"
+            else
+                echo "   $line"
+            fi
+        done
+        ;;
+    
+    watch)
+        echo "🌡️  Watching thermals (Ctrl+C to stop)..."
+        echo "Alert threshold: ${ALERT_TEMP}°C"
+        echo ""
+        while true; do
+            clear
+            echo "🌡️  Intel Mac Thermal Monitor - $(date '+%H:%M:%S')"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            get_thermals | while read line; do
+                if [[ "$line" == *"CPU die temperature"* ]]; then
+                    temp=$(echo "$line" | grep -oE '[0-9]+\.[0-9]+')
+                    if (( $(echo "$temp > $ALERT_TEMP" | bc -l) )); then
+                        echo "🔴 ALERT! $line"
+                        osascript -e "display notification \"CPU at ${temp}°C!\" with title \"🔥 Thermal Alert\""
+                    elif (( $(echo "$temp > 75" | bc -l) )); then
+                        echo "🟡 $line"
+                    else
+                        echo "🟢 $line"
+                    fi
+                else
+                    echo "   $line"
+                fi
+            done
+            sleep 3
+        done
+        ;;
+    
+    json)
+        # JSON output for OpenClaw integration
+        data=$(get_thermals)
+        cpu_temp=$(echo "$data" | grep "CPU die temperature" | grep -oE '[0-9]+\.[0-9]+')
+        fan_rpm=$(echo "$data" | grep "Fan:" | grep -oE '[0-9]+\.[0-9]+')
+        cpu_level=$(echo "$data" | grep "CPU Thermal level" | grep -oE '[0-9]+')
+        gpu_level=$(echo "$data" | grep "GPU Thermal level" | grep -oE '[0-9]+')
+        
+        echo "{\"cpu_temp\": $cpu_temp, \"fan_rpm\": $fan_rpm, \"cpu_level\": $cpu_level, \"gpu_level\": $gpu_level}"
+        ;;
+    
+    *)
+        echo "Usage: thermal [status|watch|json] [alert_temp]"
+        echo ""
+        echo "Commands:"
+        echo "  status     Show current thermal status (default)"
+        echo "  watch      Continuously monitor with alerts"
+        echo "  json       Output as JSON for scripting"
+        echo ""
+        echo "Options:"
+        echo "  alert_temp  Temperature threshold for alerts (default: 85)"
+        ;;
+esac
